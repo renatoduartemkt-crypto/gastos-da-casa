@@ -501,64 +501,110 @@ function adicionarAoCache() { limparCaches(); }
 
 /* ---------- QR code ---------- */
 let stream = null, lendo = false;
+// O QR da NFC-e é denso (link de ~130 caracteres) e vem em papel térmico: o leitor usa a câmera na maior resolução,
+// foco contínuo, lanterna, e combina o leitor nativo do celular (BarcodeDetector) com o jsQR em recortes do centro.
+const QR_NOTA = /^https?:\/\/[^/?#\s]+\.gov\.br(?=[/?#:]|$)/i;
+function lerComJsQR(ctx, w, h, inverter) {
+  if (!window.jsQR) return null;
+  return jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: inverter ? 'attemptBoth' : 'dontInvert' })?.data || null;
+}
+// recorta o centro do quadro (fração do lado menor) e lê com o jsQR, sem reduzir demais a imagem
+function jsQRnoCentro(fonte, fw, fh, fracao, maxLado, canvas, ctx, inverter) {
+  const lado = Math.round(Math.min(fw, fh) * fracao), esc = Math.min(2.2, maxLado / lado);
+  canvas.width = canvas.height = Math.max(1, Math.round(lado * esc));
+  ctx.imageSmoothingEnabled = esc > 1;   // ampliar (zoom digital) suaviza; reduzir mantém os quadradinhos nítidos
+  ctx.drawImage(fonte, (fw - lado) / 2, (fh - lado) / 2, lado, lado, 0, 0, canvas.width, canvas.height);
+  return lerComJsQR(ctx, canvas.width, canvas.height, inverter);
+}
+async function criarDetector() {
+  try { if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('qr_code')) return new BarcodeDetector({ formats: ['qr_code'] }); } catch {}
+  return null;
+}
+let dicaT = null, lanterna = false;
 async function abrirScanner() {
   if (!navigator.mediaDevices?.getUserMedia) { toast('Este navegador não abre a câmera. Use "Foto do QR code".'); return; }
-  $('#scanner').hidden = false; $('#sc-msg').textContent = 'Aponte para o QR code no rodapé da nota';
+  $('#scanner').hidden = false; $('#sc-msg').textContent = 'Aponte para o QR code no rodapé da nota'; $('#sc-luz').hidden = true; lanterna = false;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
   } catch (e) {
     fecharScanner();
-    toast(e?.name === 'NotAllowedError' ? 'Permita o acesso à câmera nas configurações do navegador, ou use "Foto do QR code".' : 'Não consegui abrir a câmera. Use "Foto do QR code".');
+    toast(e?.name === 'NotAllowedError' ? 'Permita o acesso à câmera: toque no cadeado ao lado do endereço › Permissões › Câmera. Ou use "Foto do QR code".' : 'Não consegui abrir a câmera. Use "Foto do QR code".');
     return;
   }
+  const track = stream.getVideoTracks()[0];
+  try {
+    const cap = track.getCapabilities?.() || {};
+    const extra = [];
+    if (cap.focusMode?.includes('continuous')) extra.push({ focusMode: 'continuous' });
+    if (extra.length) await track.applyConstraints({ advanced: extra });
+    $('#sc-luz').hidden = !cap.torch;
+  } catch {}
   const video = $('#sc-video'); video.srcObject = stream; await video.play().catch(() => {});
-  let detector = null;
-  try { if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('qr_code')) detector = new BarcodeDetector({ formats: ['qr_code'] }); } catch {}
+  const detector = await criarDetector();
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+  // alterna recortes: QR pequeno no quadro (centro ampliado) e QR grande (quadro inteiro)
+  const recortes = [[0.55, 900], [0.35, 820], [0.8, 1100], [0.45, 900], [1, 1000]];
+  let n = 0;
   lendo = true;
+  clearTimeout(dicaT);
+  dicaT = setTimeout(() => { if (lendo) $('#sc-msg').innerHTML = 'Difícil de ler? Afaste ou aproxime até o QR preencher o quadrado, com luz.<br>Se não der, toque em <strong>Tirar foto</strong>.'; }, 9000);
   const passo = async () => {
     if (!lendo) return;
     try {
       let texto = null;
-      if (video.readyState >= 2) {
-        if (detector) { const r = await detector.detect(video); texto = r[0]?.rawValue || null; }
-        else if (window.jsQR) {
-          const lado = Math.min(video.videoWidth, video.videoHeight), escala = Math.min(1, 720 / lado);
-          canvas.width = canvas.height = Math.round(lado * escala);
-          ctx.drawImage(video, (video.videoWidth - lado) / 2, (video.videoHeight - lado) / 2, lado, lado, 0, 0, canvas.width, canvas.height);
-          texto = jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height, { inversionAttempts: 'dontInvert' })?.data || null;
+      if (video.readyState >= 2 && video.videoWidth) {
+        n++;
+        if (detector && n % 3 !== 0) { const r = await detector.detect(video); texto = r[0]?.rawValue || null; }
+        if (!texto && window.jsQR && (!detector || n % 3 === 0)) {
+          const [fr, max] = recortes[n % recortes.length];
+          texto = jsQRnoCentro(video, video.videoWidth, video.videoHeight, fr, max, canvas, ctx, n % 4 === 0);
         }
       }
       if (texto) { navigator.vibrate?.(60); fecharScanner(); return processarQr(texto); }
     } catch {}
-    setTimeout(passo, 140);
+    setTimeout(passo, 90);
   };
   passo();
 }
+async function alternarLanterna() {
+  const track = stream?.getVideoTracks()[0]; if (!track) return;
+  try { lanterna = !lanterna; await track.applyConstraints({ advanced: [{ torch: lanterna }] }); $('#sc-luz').setAttribute('aria-pressed', lanterna); }
+  catch { toast('Este celular não deixa ligar a lanterna pelo navegador.'); }
+}
 function fecharScanner() {
-  lendo = false;
+  lendo = false; clearTimeout(dicaT);
   stream?.getTracks().forEach(t => t.stop()); stream = null;
   $('#sc-video').srcObject = null; $('#scanner').hidden = true;
 }
 async function lerQrDaFoto(file) {
+  carregando('Procurando o QR code na foto…');
   try {
     const bmp = await createImageBitmap(file);
+    const detector = await criarDetector();
+    if (detector) { try { const r = await detector.detect(bmp); if (r[0]?.rawValue) { carregando(null); return processarQr(r[0].rawValue); } } catch {} }
     const c = document.createElement('canvas'), ctx = c.getContext('2d', { willReadFrequently: true });
-    for (const alvo of [1600, 1000, 700]) {
-      const s = Math.min(1, alvo / Math.max(bmp.width, bmp.height));
-      c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
-      ctx.drawImage(bmp, 0, 0, c.width, c.height);
-      const r = window.jsQR?.(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'attemptBoth' });
-      if (r?.data) return processarQr(r.data);
+    // foto inteira em tamanhos diferentes e depois recortes do centro e das metades (o QR costuma ficar no pé do cupom)
+    const W = bmp.width, H = bmp.height;
+    const areas = [[0, 0, W, H, 2000], [0, 0, W, H, 1300], [0, 0, W, H, 800], [W * .15, H * .15, W * .7, H * .7, 1600],
+      [0, H * .4, W, H * .6, 1800], [0, H * .5, W, H * .5, 1400], [0, 0, W, H * .6, 1800], [W * .2, H * .5, W * .6, H * .5, 1400]];
+    for (const [x, y, w, h, alvo] of areas) {
+      await new Promise(r => setTimeout(r));
+      const s = Math.min(1, alvo / Math.max(w, h));
+      c.width = Math.round(w * s); c.height = Math.round(h * s);
+      ctx.drawImage(bmp, x, y, w, h, 0, 0, c.width, c.height);
+      const t = lerComJsQR(ctx, c.width, c.height, true);
+      if (t) { carregando(null); return processarQr(t); }
     }
-    toast('Não encontrei o QR code na foto. Tire outra mais de perto, com o QR inteiro e nítido.');
-  } catch { toast('Não consegui abrir essa foto.'); }
+    carregando(null);
+    toast('Não encontrei o QR code na foto. Tire outra mais de perto, com o QR inteiro, reto e com luz.');
+  } catch { carregando(null); toast('Não consegui abrir essa foto.'); }
 }
 async function processarQr(texto) {
-  if (!/^https?:\/\/[^/]+\.gov\.br\//i.test(texto.trim())) { toast('Esse QR code não é de uma nota fiscal (NFC-e).'); return; }
+  texto = String(texto || '').trim();
+  if (!QR_NOTA.test(texto)) { toast(`Esse QR code não é de uma nota fiscal (NFC-e). Li: “${texto.slice(0, 60)}${texto.length > 60 ? '…' : ''}”`); return; }
   carregando('Buscando a nota na SEFAZ…');
   try {
-    const r = await api('nfce', { method: 'POST', body: { url: texto.trim() } });
+    const r = await api('nfce', { method: 'POST', body: { url: texto } });
     if (r.duplicada) {
       toast('Essa nota já foi lançada. Abrindo o lançamento.');
       const { gasto } = await api('gasto?key=' + encodeURIComponent(r.chave));
@@ -1403,6 +1449,8 @@ document.addEventListener('click', e => {
   if (a === 'abrir') { const g = Object.values(S.meses).flat().find(x => x.key === b.dataset.key); if (g) abrirNota(g, false); return; }
   if (a === 'scan') return abrirScanner();
   if (a === 'scan-sair') return fecharScanner();
+  if (a === 'sc-luz') return alternarLanterna();
+  if (a === 'sc-foto') { fecharScanner(); return $('#qr-foto').click(); }
   if (a === 'colar') { $('#f-link').hidden = !$('#f-link').hidden; if (!$('#f-link').hidden) $('#l-url').focus(); return; }
   if (a === 'mcat') { S.manualCat = b.dataset.cat; return renderLancar(); }
   if (a === 'ncat') { S.nota.g.cat = b.dataset.cat; marcarMudou(); document.querySelectorAll('#n-cats .chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.cat === S.nota.g.cat)); return; }

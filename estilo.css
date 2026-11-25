@@ -286,3 +286,7 @@ details.fixo-det[open] > summary .name{color:var(--accent)}
 .tbl table.compacta td,.tbl table.compacta th{padding:7px 3px}
 .tbl table.compacta td:first-child{white-space:nowrap}
 .tbl tr.un th{font-size:11px;font-weight:500;padding-top:0}
+.sc-acoes{position:absolute;left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));bottom:calc(20px + env(safe-area-inset-bottom,0px));display:flex;gap:8px}
+.sc-btn{flex:1;background:#fff;color:#111;border-color:#fff;min-height:52px}
+.sc-btn[aria-pressed=true]{background:#FFD23A;border-color:#FFD23A}
+.sc-msg strong{color:#FFD23A}

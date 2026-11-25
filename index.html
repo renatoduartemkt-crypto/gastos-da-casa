@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=Figtree:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="estilo.css?v=9">
+<link rel="stylesheet" href="estilo.css?v=10">
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -409,7 +409,11 @@
   <video id="sc-video" playsinline muted></video>
   <div class="sc-frame"></div>
   <p id="sc-msg" class="sc-msg">Aponte para o QR code no rodapé da nota</p>
-  <button class="btn big sc-sair" data-act="scan-sair">Cancelar</button>
+  <div class="sc-acoes">
+    <button class="btn sc-btn" data-act="sc-luz" id="sc-luz" aria-pressed="false" hidden>Lanterna</button>
+    <button class="btn sc-btn" data-act="sc-foto">Tirar foto</button>
+    <button class="btn sc-btn" data-act="scan-sair">Cancelar</button>
+  </div>
 </div>
 <div id="carregando" class="carregando" hidden><div class="spinner"></div><p id="car-msg">Buscando a nota na SEFAZ…</p></div>
 
@@ -424,7 +428,7 @@
 <div id="toast" class="toast" hidden role="status"></div>
 
 <script src="vendor/jsQR.js" defer></script>
-<script src="config.js?v=9"></script>
-<script type="module" src="app.mjs?v=9"></script>
+<script src="config.js?v=10"></script>
+<script type="module" src="app.mjs?v=10"></script>
 </body>
 </html>
