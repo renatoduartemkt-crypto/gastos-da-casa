@@ -31,7 +31,7 @@ function arteDe(e) {
 function miniatura(e, cls = '') {
   const a = arteDe(e), base = exercicioDe(e) || e;
   const conteudo = a?.images?.length ? `<img src="${a.images[a.images.length - 1]}" alt="" loading="lazy">` : mapaMuscular(base, 'claro');
-  return `<span class="thumb ${cls}">${conteudo}</span>`;
+  return `<span class="thumb ${cls} ${a?.kind === 'foto' ? 'foto' : ''}">${conteudo}</span>`;
 }
 // usada pelas telas antigas (ficha, treino guiado)
 function equipmentPhoto(e, compact = false) {
@@ -54,7 +54,7 @@ function abrirExercicio(idOuNome) {
   d.innerHTML = `<div class="sheet">
     <button type="button" class="voltar" id="closePhoto" aria-label="Voltar">‹</button>
     <div class="ex-hero">${imgs.length
-      ? `<div class="player" id="player" data-frame="0">${imgs.map((src, i) => `<img src="${src}" alt="${esc(e.name)}: ${i ? 'fim' : 'início'} do movimento" class="${i ? '' : 'on'}">`).join('')}<span class="player-phase" id="playerPhase">Início do movimento</span></div>`
+      ? `<div class="player ${a.kind === 'foto' ? 'foto' : ''}" id="player" data-frame="0">${imgs.map((src, i) => `<img src="${src}" alt="${esc(e.name)}: ${i ? 'fim' : 'início'} do movimento" class="${i ? '' : 'on'}">`).join('')}<span class="player-phase" id="playerPhase">Início do movimento</span></div>`
       : `<div class="ex-sem-imagem">${mapaMuscular(e, 'claro')}</div>`}
       <div class="ex-info"><h2>${esc(e.name)}</h2><p>${esc(e.group)} · ${esc(e.equipment)}</p>${a?.similar ? '<p class="nota">Imagem de referência: movimento parecido, o aparelho pode ser diferente.</p>' : ''}</div>
     </div>
@@ -265,8 +265,7 @@ function baixarIcs() {
 }
 function creditos() {
   modal('Créditos das imagens',
-    `<p>Ilustrações: <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">Everkinetic</a>, licença <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pt_BR" target="_blank" rel="noopener">CC BY-SA 4.0</a>. As versões usadas aqui foram recortadas e otimizadas.</p>
-     <p>Fotos (principais com tratamento de cor e originais em “Na academia”): <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">Free Exercise DB</a>, licença Unlicense.</p><p>Links “Ver o aparelho”: catálogo oficial do fabricante.</p>
+    `<p>Fotos (principais em preto e branco animadas e originais coloridas em “Na academia”): <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">Free Exercise DB</a>, licença Unlicense.</p><p>Links “Ver o aparelho”: catálogo oficial do fabricante.</p>
      <p>Mapa muscular e ícones: criados para este app.</p>`, () => {});
 }
 

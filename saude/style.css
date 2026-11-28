@@ -295,3 +295,7 @@ html,body{overflow-x:hidden}
 .fotos-orig img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;background:var(--card2)}
 .na-academia .credito{text-align:left}
 .ex-info .nota{font-size:13px;color:var(--ambar);margin-top:8px}
+.thumb.foto{background:#111}
+.thumb.foto img{object-fit:cover;padding:0}
+.player.foto{background:#111}
+.player.foto img{object-fit:cover;padding:0}
