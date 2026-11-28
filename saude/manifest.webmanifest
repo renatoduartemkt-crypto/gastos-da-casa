@@ -1,0 +1,15 @@
+{
+  "name": "Minha Saúde",
+  "short_name": "Saúde",
+  "description": "Treinos, alimentação e evolução, no seu ritmo.",
+  "lang": "pt-BR",
+  "start_url": "./#hoje",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    { "src": "icon-blue-v2-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-blue-v2-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
