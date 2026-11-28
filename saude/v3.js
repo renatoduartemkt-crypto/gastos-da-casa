@@ -153,6 +153,34 @@ function telaAlimentacao() {
     `<details class="card dobra"><summary><strong>Orientações do plano</strong><span class="sub">${ORIENTACOES.length} dicas</span></summary><ul class="comida">${ORIENTACOES.map((o) => `<li>${o}</li>`).join('')}</ul></details>` +
     `<p class="rodape">Plano Prudential / Teladoc. Valide trocas e porções com seu nutricionista.</p>`;
 }
+// Descanso único da ficha: 30, 45 ou 60 s para todos os exercícios dela
+const DESCANSOS = [30, 45, 60];
+function descansoDaFicha(p) {
+  if (p.rest) return p.rest;
+  const v = [...new Set(p.exercises.map((e) => e.rest))];
+  return v.length === 1 ? v[0] : null;
+}
+function linhaDescanso(p) {
+  const atual = descansoDaFicha(p);
+  return `<div class="descanso"><span class="rot">Descanso</span><div class="chips-desc">${DESCANSOS.map((v) => `<button class="chip ${atual === v ? 'on' : ''}" data-descanso="${v}" aria-pressed="${atual === v}">${v}s</button>`).join('')}</div>${atual && !DESCANSOS.includes(atual) ? `<span class="sub">${atual}s</span>` : !atual && p.exercises.length ? '<span class="sub">variado</span>' : ''}</div>`;
+}
+function aplicarDescanso(v) {
+  const p = state.plans.find((x) => x.id === selectedPlan);
+  if (!p) return;
+  p.rest = v;
+  p.exercises.forEach((e) => { e.rest = v; });
+  const s = state.activeSession;
+  if (s && s.planId === p.id) s.exercises.forEach((e) => { e.rest = v; });
+  save(); render();
+  toast(`Descanso de ${v}s em todos os exercícios do ${p.name}.`);
+}
+// exercício novo entra com o descanso da ficha
+const _exerciseForm = exerciseForm;
+exerciseForm = function (ex, existing = false) {
+  const plano = state.plans.find((x) => x.id === selectedPlan);
+  if (!existing && ex && plano?.rest) ex = { ...ex, rest: plano.rest };
+  return _exerciseForm(ex, existing);
+};
 function renderTraining() {
   const p = state.plans.find((x) => x.id === selectedPlan) || state.plans[0];
   selectedPlan = p?.id;
@@ -161,7 +189,7 @@ function renderTraining() {
   return cabecalho('Treinos', '', '<a class="chip" href="#sugestoes">✦ Sugestões</a>') +
     `<div class="segmentos">${letras.map((x) => `<button data-plan="${x.id}" class="${x.id === p?.id ? 'on' : ''}" aria-pressed="${x.id === p?.id}">${x.letter}<small>${x.exercises.length}</small></button>`).join('')}</div>` +
     (outras.length ? `<select id="planSelect" class="select-fichas" aria-label="Outras fichas">${[...letras, ...outras].map((x) => `<option value="${x.id}" ${x.id === p?.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : '') +
-    `<section class="card lista-ficha"><div class="topo-card"><h3>${esc(p?.name || 'Nova ficha')}</h3><span class="contador">${p?.exercises.length || 0} exercícios</span></div>
+    `<section class="card lista-ficha"><div class="topo-card"><h3>${esc(p?.name || 'Nova ficha')}</h3><span class="contador">${p?.exercises.length || 0} exercícios</span></div>${p ? linhaDescanso(p) : ''}
       ${p?.exercises.map((e, i) => `<div class="ex-linha">${equipmentPhoto(e, true)}<button type="button" class="linha-txt" data-editex="${e.id}"><strong>${esc(e.name)}</strong><span class="sub">${e.sets} × ${esc(e.reps)}${e.load ? ' · ' + kgTxt(e.load) + ' kg' : ''} · ${e.rest}s</span></button><div class="mini-acoes"><button class="check ${feitos.includes(e.id) ? 'done' : ''}" data-complete="${e.id}" aria-label="Concluir ${esc(e.name)}" aria-pressed="${feitos.includes(e.id)}">✓</button><details class="menu-ex"><summary aria-label="Mais opções de ${esc(e.name)}">⋯</summary><div><button data-move="${e.id}" ${i === 0 ? 'disabled' : ''}>↑ Subir</button><button data-editex="${e.id}">✎ Editar</button><button class="perigo" data-removeex="${e.id}">× Remover</button></div></details></div></div>`).join('') || '<p class="vazio">Ficha vazia. Adicione exercícios da biblioteca.</p>'}
       <div class="acoes"><button id="startWorkout" class="btn-primario" ${p?.exercises.length ? '' : 'disabled'}>Iniciar treino</button><button id="goLibrary" class="btn-fantasma">+ Exercício</button></div>
       <details class="mais"><summary>Mais opções</summary><div class="acoes"><button class="chip" id="usePlan">${state.activeWorkoutByDay?.[day()] === p?.id ? '✓ Treino de hoje' : 'Usar hoje'}</button><button class="chip" id="copyPlan">Copiar de outra ficha</button><button class="chip" id="renamePlan">Renomear</button><button class="chip" id="newPlan">+ Nova ficha</button>${p && !p.letter ? '<button class="chip perigo" id="deletePlan">Excluir ficha</button>' : ''}</div></details>
@@ -303,6 +331,7 @@ document.addEventListener('click', (e) => {
   if (d.ver !== undefined) { abrirExercicio(d.ver); return; }
   if (d.addex !== undefined && $('#photoDialog').open) $('#photoDialog').close();
   if (b.id === 'closePhoto') $('#photoDialog').close();
+  if (d.descanso) aplicarDescanso(Number(d.descanso));
   if (d.grupo !== undefined) { filter.group = d.grupo; render(); }
   if (d.equip !== undefined) { filter.equipment = d.equip; render(); }
   if (b.id === 'v3Filtro') { verEquip = !verEquip; if (!verEquip) filter.equipment = ''; render(); }

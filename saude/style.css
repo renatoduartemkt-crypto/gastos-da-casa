@@ -311,3 +311,7 @@ html,body{overflow-x:hidden}
 .proxima .rot{color:#86EFAC}
 .comida{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;color:#E5E5EA;font-size:15px}
 .secao-sub{margin:-6px 2px 0}
+.descanso{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--card2);border-radius:14px;padding:8px 12px}
+.descanso .chips-desc{display:flex;gap:6px;flex:1}
+.descanso .chip{flex:1;justify-content:center;background:var(--card3)}
+.descanso .chip.on{background:var(--azul)}
