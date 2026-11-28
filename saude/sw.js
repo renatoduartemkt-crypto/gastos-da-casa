@@ -1,7 +1,7 @@
 // Modo offline: guarda as telas e as imagens já vistas, para o app abrir mesmo sem internet.
-const CACHE = "minha-saude-v4-6";
-const FILES = ["./", "./index.html", "./style.css?v=8", "./app.js", "./v2.js", "./v3.js?v=8", "./suggestions.js", "./workout-session.js",
-  "./exercise-cues.js", "./movement-photos.js", "./equipment-icons.js", "./nutrition.js", "./arte.js?v=6", "./aparelhos.js?v=5", "./musculos.js?v=4",
+const CACHE = "minha-saude-v4-7";
+const FILES = ["./", "./index.html", "./style.css?v=9", "./app.js", "./v2.js", "./v3.js?v=9", "./suggestions.js", "./workout-session.js",
+  "./exercise-cues.js", "./movement-photos.js", "./equipment-icons.js", "./nutrition.js", "./arte.js?v=7", "./aparelhos.js?v=5", "./musculos.js?v=4",
   "./manifest.webmanifest", "./icon-blue-v2-192.png", "./icon-blue-v2-512.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys()

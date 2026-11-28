@@ -23,10 +23,12 @@ function exercicioDe(e) {
   if (!e) return null;
   return allExercises().find((x) => x.id === e.sourceId) || allExercises().find((x) => x.name === e.name) || e;
 }
+// exercícios criados pelo usuário que são o mesmo movimento de um da biblioteca
+const APELIDOS = { 'Puxador articulado': 'Puxada articulada', 'Puxada articulada na máquina': 'Puxada articulada' };
 function arteDe(e) {
   if (!e) return null;
   const base = exercicioDe(e);
-  return ARTE[e.name] || (base && ARTE[base.name]) || null;
+  return ARTE[e.name] || (base && ARTE[base.name]) || ARTE[APELIDOS[e.name]] || (base && ARTE[APELIDOS[base.name]]) || null;
 }
 function miniatura(e, cls = '') {
   const a = arteDe(e), base = exercicioDe(e) || e;
