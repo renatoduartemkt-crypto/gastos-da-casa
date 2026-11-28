@@ -299,3 +299,15 @@ html,body{overflow-x:hidden}
 .thumb.foto img{object-fit:cover;padding:0}
 .player.foto{background:#111}
 .player.foto img{object-fit:cover;padding:0}
+.redondo{text-decoration:none;color:var(--txt)}
+.redondo.on{background:var(--azul);color:#fff}
+.plano-cartao{flex-direction:row;align-items:center;gap:14px;text-decoration:none;color:var(--txt);background:linear-gradient(145deg,#14532D 0%,#1C1C1E 75%)}
+.plano-ic{width:48px;height:48px;border-radius:14px;background:rgba(34,197,94,.18);display:grid;place-items:center;font-size:24px;flex:none}
+.plano-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.plano-txt .rot{color:#86EFAC}
+.plano-txt strong{font-size:18px}
+.seta{color:var(--sub);font-size:26px}
+.proxima{border:1px solid rgba(34,197,94,.35)}
+.proxima .rot{color:#86EFAC}
+.comida{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;color:#E5E5EA;font-size:15px}
+.secao-sub{margin:-6px 2px 0}

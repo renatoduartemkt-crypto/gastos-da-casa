@@ -90,7 +90,7 @@ function anel(pct, centro, sub) {
 }
 function linhaRefeicao(m, comAlimentos = false) {
   const feito = !!state.mealChecks[day()]?.includes(m.id);
-  const resumo = comAlimentos && m.food ? `<span class="sub clamp">${esc(m.food.split('\n').filter((l) => l && !/^(Original|Sugestão|PDF)/.test(l) && !/ · Opção \d/.test(l)).join(' · '))}</span>` : '';
+  const resumo = comAlimentos && m.food ? `<span class="sub clamp">${esc(linhasComida(m).join(' · '))}</span>` : '';
   return `<div class="linha"><span class="hora">${esc(m.time)}</span><button type="button" class="linha-txt" data-editmeal="${m.id}"><strong>${esc(m.name)}</strong>${resumo}</button><button class="check ${feito ? 'done' : ''}" data-meal="${m.id}" aria-label="Marcar ${esc(m.name)}" aria-pressed="${feito}">✓</button></div>`;
 }
 function semana() {
@@ -118,14 +118,39 @@ function telaInicio() {
       <div class="acoes">${sess ? '<button class="btn-primario" id="goTrain">Continuar</button>' : n ? '<button class="btn-primario" id="startToday">Iniciar treino</button>' : '<button class="btn-primario" id="goTrain">Montar ficha</button>'}<button class="btn-fantasma ${presente ? 'ativo' : ''}" id="todayCheck">${presente ? '✓ Presença' : 'Marcar presença'}</button></div></section>
     <section class="card agua">${anel(agua / meta, (agua / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' L', 'de ' + (meta / 1000).toLocaleString('pt-BR') + ' L')}<div class="acoes"><button class="chip" data-water="250">+250</button><button class="chip" data-water="500">+500</button><button class="chip fantasma" id="undoWater" aria-label="Desfazer última água">↺</button></div></section>
     <section class="card semana-card"><div class="topo-card"><h3>Semana</h3><a class="link" href="#evolucao">Progresso ›</a></div>${semana()}</section>
-    <section class="card"><div class="topo-card"><h3>Refeições</h3><span class="contador">${feitas}/${refs.length}</span><a class="link" href="#alimentacao">Cardápio ›</a></div>${refs.map((m) => linhaRefeicao(m)).join('') || '<p class="sub">Nenhuma refeição cadastrada.</p>'}</section>`;
+    ${cartaoPlano()}
+    <section class="card"><div class="topo-card"><h3>Refeições</h3><span class="contador">${feitas}/${refs.length}</span><a class="link" href="#alimentacao">Plano ›</a></div>${refs.map((m) => linhaRefeicao(m)).join('') || '<p class="sub">Nenhuma refeição cadastrada.</p>'}</section>`;
 }
+// Próxima refeição do dia (ou a primeira de amanhã, se o dia já acabou)
+function proximaRefeicao() {
+  const refs = [...state.meals].sort((a, b) => a.time.localeCompare(b.time));
+  const agora = new Date().toTimeString().slice(0, 5), feitas = state.mealChecks[day()] || [];
+  return refs.find((m) => !feitas.includes(m.id) && m.time >= agora) || refs.find((m) => !feitas.includes(m.id)) || refs[0];
+}
+// tira as linhas de referência do PDF ("Cardápio original, página 3") e deixa só os alimentos
+const linhasComida = (m) => (m?.food || '').split('\n').map((l) => l.trim()).filter((l) => l && !/^(Original|Sugestão|PDF)/.test(l) && !/ · Opção \d/.test(l) && !(/p[áa]gina \d/i.test(l) && !/ — /.test(l)));
+function cartaoPlano() {
+  const m = proximaRefeicao();
+  return `<a class="card plano-cartao" href="#alimentacao"><span class="plano-ic">🍽</span><span class="plano-txt"><span class="rot">Plano alimentar</span><strong>${m ? `${esc(m.name)} · ${esc(m.time)}` : 'Cardápio e substituições'}</strong>${m ? `<span class="sub clamp">${esc(linhasComida(m).slice(0, 3).join(' · ') || 'Toque para escolher o cardápio')}</span>` : ''}</span><span class="seta">›</span></a>`;
+}
+const ORIENTACOES = [
+  'Mantenha horários definidos para as refeições.',
+  'Atividade física regular, se não houver restrição médica.',
+  'Prefira alimentos in natura; evite processados e ultraprocessados.',
+  'Evite misturar dois tipos de carboidrato na mesma refeição.',
+  'Prato colorido: pelo menos três tipos de verduras e legumes.',
+  'Com intolerância à lactose, use versões sem lactose ou vegetais, com orientação profissional.',
+];
 function telaAlimentacao() {
   const refs = [...state.meals].sort((a, b) => a.time.localeCompare(b.time));
-  return cabecalho('Alimentação', `${(state.mealChecks[day()] || []).length} de ${refs.length} refeições hoje`) +
-    `<section class="card"><div class="topo-card"><h3>Hoje</h3><button class="link" id="addMeal">+ Refeição</button></div>${refs.map((m) => linhaRefeicao(m, true)).join('')}</section>` +
-    `<h3 class="secao">Cardápio do plano</h3>${NUTRITION.meals.map((m, i) => `<details class="card dobra"><summary><strong>${esc(m.name)}</strong><span class="sub">${m.optional ? 'Opcional' : m.options.length + ' opções'}</span></summary><div class="opcoes">${m.options.map((lines, j) => `<article class="opcao"><span class="rot">${esc(m.optionNames?.[j] || 'Opção ' + (j + 1))}</span><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul><button class="chip" data-nutrition="${i}:${j}">${m.optional ? 'Adicionar' : 'Usar esta'}</button></article>`).join('')}</div></details>`).join('')}` +
-    `<details class="card dobra"><summary><strong>Tabela de substituições</strong><span class="sub">${NUTRITION.substitutions.length} grupos</span></summary>${NUTRITION.substitutions.map((g) => `<details class="sub-dobra"><summary>${esc(g.title)}</summary><div class="table-scroll"><table><thead><tr><th>Alimento</th><th>Porção</th><th>Medida</th></tr></thead><tbody>${g.rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.weight)}</td><td>${esc(r.measure)}</td></tr>`).join('')}</tbody></table></div></details>`).join('')}</details>` +
+  const prox = proximaRefeicao(), feitas = (state.mealChecks[day()] || []).length;
+  return cabecalho('Plano alimentar', `${feitas} de ${refs.length} refeições hoje`) +
+    (prox ? `<section class="card proxima"><span class="rot">Próxima refeição · ${esc(prox.time)}</span><h2>${esc(prox.name)}</h2>${linhasComida(prox).length ? `<ul class="comida">${linhasComida(prox).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : '<p class="sub">Escolha uma opção no cardápio abaixo.</p>'}<div class="acoes"><button class="btn-primario" data-meal="${prox.id}">${state.mealChecks[day()]?.includes(prox.id) ? '✓ Feita' : 'Marcar como feita'}</button><button class="btn-fantasma" data-editmeal="${prox.id}">Editar</button></div></section>` : '') +
+    `<section class="card"><div class="topo-card"><h3>Refeições de hoje</h3><button class="link" id="addMeal">+ Refeição</button></div>${refs.map((m) => linhaRefeicao(m, true)).join('')}</section>` +
+    `<h3 class="secao">Cardápio do plano</h3><p class="sub secao-sub">Toque numa refeição para ver as opções e usar a que preferir.</p>${NUTRITION.meals.map((m, i) => `<details class="card dobra"><summary><strong>${esc(m.name)}</strong><span class="sub">${m.optional ? 'Opcional' : m.options.length + ' opções'}</span></summary><div class="opcoes">${m.options.map((lines, j) => `<article class="opcao"><span class="rot">${esc(m.optionNames?.[j] || 'Opção ' + (j + 1))}</span><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul><button class="chip" data-nutrition="${i}:${j}">${m.optional ? 'Adicionar' : 'Usar esta'}</button></article>`).join('')}</div></details>`).join('')}` +
+    `<h3 class="secao">Consulta</h3>` +
+    `<details class="card dobra"><summary><strong>Tabela de substituições</strong><span class="sub">${NUTRITION.substitutions.reduce((n, g) => n + g.rows.length, 0)} alimentos</span></summary>${NUTRITION.substitutions.map((g) => `<details class="sub-dobra"><summary>${esc(g.title)}</summary><div class="table-scroll"><table><thead><tr><th>Alimento</th><th>Porção</th><th>Medida</th></tr></thead><tbody>${g.rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.weight)}</td><td>${esc(r.measure)}</td></tr>`).join('')}</tbody></table></div></details>`).join('')}</details>` +
+    `<details class="card dobra"><summary><strong>Orientações do plano</strong><span class="sub">${ORIENTACOES.length} dicas</span></summary><ul class="comida">${ORIENTACOES.map((o) => `<li>${o}</li>`).join('')}</ul></details>` +
     `<p class="rodape">Plano Prudential / Teladoc. Valide trocas e porções com seu nutricionista.</p>`;
 }
 function renderTraining() {
@@ -199,7 +224,8 @@ function render() {
   if (tab === 'sugestoes') el.innerHTML = renderSuggestions();
   if (tab === 'biblioteca') { el.innerHTML = telaExercicios(); renderResults(); }
   if (tab === 'evolucao') el.innerHTML = telaProgresso();
-  const ativa = { alimentacao: 'hoje', sugestoes: 'treinos' }[tab] || tab;
+  const ativa = { alimentacao: '', sugestoes: 'treinos' }[tab] ?? tab;
+  $('#v3Dieta')?.classList.toggle('on', tab === 'alimentacao');
   document.querySelectorAll('.abas a').forEach((a) => a.classList.toggle('on', a.dataset.tab === ativa));
   $('#v3Start').classList.toggle('rodando', !!state.activeSession);
 }
