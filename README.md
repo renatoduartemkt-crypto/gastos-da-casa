@@ -38,7 +38,9 @@ window.GASTOS_CONFIG = { backendUrl: "https://script.google.com/macros/s/.../exe
 
 ### Opcional
 - **Leitura de etiqueta por foto (Mercado):** no Apps Script, *Configurações do projeto › Propriedades do script*,
-  crie `ANTHROPIC_API_KEY` com uma chave da API da Anthropic. Sem ela, o Mercado funciona digitando os dados.
+  crie `GEMINI_API_KEY` com uma chave **gratuita** do Google AI Studio (aistudio.google.com › Get API key).
+  O modelo "flash" mais novo é escolhido sozinho; para fixar um, crie `GEMINI_MODEL`. Alternativa paga:
+  `ANTHROPIC_API_KEY` (usada só sem a chave do Gemini). Sem chave, o Mercado funciona digitando os dados.
 - **Planilha legível:** na planilha aparece o menu **Gastos da Casa › Atualizar abas de leitura**, que gera as
   abas *Lançamentos* e *Receitas* (uma linha por gasto/categoria) para filtros e tabelas dinâmicas.
 

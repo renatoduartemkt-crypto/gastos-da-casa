@@ -22,10 +22,12 @@
  * Abas "Lançamentos" e "Receitas": cópia legível, gerada pelo menu Gastos da Casa > Atualizar abas de leitura.
  *
  * Propriedades do script (Configurações do projeto > Propriedades do script):
- *   ANTHROPIC_API_KEY  (opcional) liga a leitura de etiquetas por foto no Mercado.
+ *   GEMINI_API_KEY     (opcional, gratuita) liga a leitura de etiquetas por foto no Mercado.
+ *                      Chave criada em aistudio.google.com. GEMINI_MODEL (opcional) fixa o modelo.
+ *   ANTHROPIC_API_KEY  (opcional, paga) alternativa ao Gemini; só é usada se não houver GEMINI_API_KEY.
  */
 
-const VERSAO = '2026-11-15b';
+const VERSAO = '2026-12-05a';
 const TZ = 'America/Campo_Grande';
 
 /* ======================= entrada ======================= */
@@ -1017,23 +1019,15 @@ const PROMPT_ETQ = 'A imagem é a foto de uma etiqueta de preço de supermercado
   '- "categoria": um destes ids: {CATS}.\n- Campo ilegível: null. Nunca invente o preço.';
 
 function lerEtiqueta_(s, b) {
-  const chave = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
-  if (!chave) throw new ErroDoUsuario('A leitura automática ainda não está ativa. Preencha os campos à mão.', 503);
+  const props = PropertiesService.getScriptProperties();
+  const gemini = props.getProperty('GEMINI_API_KEY'), claude = props.getProperty('ANTHROPIC_API_KEY');
+  if (!gemini && !claude) throw new ErroDoUsuario('A leitura automática ainda não está ativa. Preencha os campos à mão.', 503);
   const m = String(b.imagem || '').match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
   if (!m) throw new ErroDoUsuario('Foto inválida. Tente de novo.');
   if (m[2].length > 4000000) throw new ErroDoUsuario('Foto grande demais. Tente de novo.');
   const cats = categorias_(s);
-  const r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
-    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-    headers: { 'x-api-key': chave, 'anthropic-version': '2023-06-01' },
-    payload: JSON.stringify({
-      model: b.cuidado ? 'claude-sonnet-5-5' : 'claude-haiku-5-5', max_tokens: 400,
-      messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: m[1], data: m[2] } }, { type: 'text', text: PROMPT_ETQ.replace('{CATS}', cats.map(c => c.id).join(', ')) }] }],
-    }),
-  });
-  if (r.getResponseCode() >= 400) { console.error('etiqueta', r.getResponseCode(), r.getContentText().slice(0, 300)); throw new ErroDoUsuario('Não consegui ler a etiqueta agora. Preencha os campos à mão ou tente de novo.', 502); }
-  const resp = JSON.parse(r.getContentText());
-  const texto = (resp.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+  const prompt = PROMPT_ETQ.replace('{CATS}', cats.map(c => c.id).join(', '));
+  const texto = gemini ? etiquetaGemini_(gemini, m[1], m[2], prompt) : etiquetaClaude_(claude, m[1], m[2], prompt, b.cuidado);
   let j;
   try { j = JSON.parse(texto.match(/\{[\s\S]*\}/)[0]); } catch (e) { throw new ErroDoUsuario('Não entendi essa etiqueta. Tente outra foto ou preencha à mão.', 422); }
   const preco = typeof j.preco === 'number' ? j.preco : parseFloat(String(j.preco == null ? '' : j.preco).replace(',', '.'));
@@ -1046,6 +1040,63 @@ function lerEtiqueta_(s, b) {
     categoria: mapa[j.categoria] ? j.categoria : categorizar_(s, j.descricao || '').cat,
     confianca: ['alta', 'media', 'baixa'].indexOf(j.confianca) >= 0 ? j.confianca : 'media',
   };
+}
+
+// Gemini (Google AI Studio): tem cota gratuita diária, suficiente para as compras da casa.
+function etiquetaGemini_(chave, tipo, dados, prompt) {
+  const modelo = modeloGemini_(chave);
+  const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/' + modelo + ':generateContent', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { 'x-goog-api-key': chave },
+    payload: JSON.stringify({
+      contents: [{ parts: [{ inline_data: { mime_type: tipo, data: dados } }, { text: prompt }] }],
+      generationConfig: { temperature: 0, responseMimeType: 'application/json' },
+    }),
+  });
+  const cod = r.getResponseCode();
+  if (cod === 404) PropertiesService.getScriptProperties().deleteProperty('GEMINI_MODELO_AUTO');
+  if (cod === 429) throw new ErroDoUsuario('A cota gratuita de leituras acabou por agora. Preencha à mão ou tente daqui a pouco.', 429);
+  if (cod >= 400) { console.error('etiqueta gemini', cod, r.getContentText().slice(0, 300)); throw new ErroDoUsuario('Não consegui ler a etiqueta agora. Preencha os campos à mão ou tente de novo.', 502); }
+  const resp = JSON.parse(r.getContentText());
+  const c = (resp.candidates || [])[0];
+  return ((c && c.content && c.content.parts) || []).map(p => p.text || '').join('');
+}
+
+// Escolhe sozinho o modelo "flash" mais novo disponível na chave (os nomes mudam com o tempo).
+// Para fixar um modelo, crie a propriedade GEMINI_MODEL (ex.: gemini-2.5-flash).
+function modeloGemini_(chave) {
+  const props = PropertiesService.getScriptProperties();
+  const fixo = props.getProperty('GEMINI_MODEL');
+  if (fixo) return fixo.indexOf('models/') === 0 ? fixo : 'models/' + fixo;
+  const salvo = props.getProperty('GEMINI_MODELO_AUTO');
+  if (salvo) { const [nome, quando] = salvo.split('|'); if (Date.now() - Number(quando) < 7 * 864e5) return nome; }
+  let nome = 'models/gemini-2.5-flash';
+  try {
+    const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { muteHttpExceptions: true, headers: { 'x-goog-api-key': chave } });
+    if (r.getResponseCode() < 400) {
+      const versao = n => parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || 0);
+      const ok = (JSON.parse(r.getContentText()).models || []).map(x => ({ n: x.name, met: x.supportedGenerationMethods || [] }))
+        .filter(x => x.met.indexOf('generateContent') >= 0 && /^models\/gemini-[\d.]+-flash$/.test(x.n))
+        .sort((a, b) => versao(b.n) - versao(a.n));
+      if (ok.length) nome = ok[0].n;
+    }
+  } catch (e) { console.error('modelos gemini', e); }
+  props.setProperty('GEMINI_MODELO_AUTO', nome + '|' + Date.now());
+  return nome;
+}
+
+function etiquetaClaude_(chave, tipo, dados, prompt, cuidado) {
+  const r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { 'x-api-key': chave, 'anthropic-version': '2023-06-01' },
+    payload: JSON.stringify({
+      model: cuidado ? 'claude-sonnet-5-5' : 'claude-haiku-5-5', max_tokens: 400,
+      messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: tipo, data: dados } }, { type: 'text', text: prompt }] }],
+    }),
+  });
+  if (r.getResponseCode() >= 400) { console.error('etiqueta', r.getResponseCode(), r.getContentText().slice(0, 300)); throw new ErroDoUsuario('Não consegui ler a etiqueta agora. Preencha os campos à mão ou tente de novo.', 502); }
+  const resp = JSON.parse(r.getContentText());
+  return (resp.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
 }
 
 /* ======================= importação do app antigo ======================= */
