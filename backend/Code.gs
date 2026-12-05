@@ -22,12 +22,14 @@
  * Abas "Lançamentos" e "Receitas": cópia legível, gerada pelo menu Gastos da Casa > Atualizar abas de leitura.
  *
  * Propriedades do script (Configurações do projeto > Propriedades do script):
+ *   Leitura de etiquetas por foto no Mercado, gratuita: em Serviços (+), adicione "Drive API".
+ *   Usa o OCR do Google Drive da própria conta, sem chave e sem custo.
  *   GEMINI_API_KEY     (opcional, gratuita) liga a leitura de etiquetas por foto no Mercado.
  *                      Chave criada em aistudio.google.com. GEMINI_MODEL (opcional) fixa o modelo.
  *   ANTHROPIC_API_KEY  (opcional, paga) alternativa ao Gemini; só é usada se não houver GEMINI_API_KEY.
  */
 
-const VERSAO = '2026-12-05a';
+const VERSAO = '2026-12-05b';
 const TZ = 'America/Campo_Grande';
 
 /* ======================= entrada ======================= */
@@ -1021,10 +1023,12 @@ const PROMPT_ETQ = 'A imagem é a foto de uma etiqueta de preço de supermercado
 function lerEtiqueta_(s, b) {
   const props = PropertiesService.getScriptProperties();
   const gemini = props.getProperty('GEMINI_API_KEY'), claude = props.getProperty('ANTHROPIC_API_KEY');
-  if (!gemini && !claude) throw new ErroDoUsuario('A leitura automática ainda não está ativa. Preencha os campos à mão.', 503);
+  const drive = typeof Drive !== 'undefined' && Drive.Files;
+  if (!gemini && !claude && !drive) throw new ErroDoUsuario('A leitura automática ainda não está ativa. Preencha os campos à mão.', 503);
   const m = String(b.imagem || '').match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
   if (!m) throw new ErroDoUsuario('Foto inválida. Tente de novo.');
   if (m[2].length > 4000000) throw new ErroDoUsuario('Foto grande demais. Tente de novo.');
+  if (!gemini && !claude) return etiquetaPorOcr_(s, m[1], m[2]);
   const cats = categorias_(s);
   const prompt = PROMPT_ETQ.replace('{CATS}', cats.map(c => c.id).join(', '));
   const texto = gemini ? etiquetaGemini_(gemini, m[1], m[2], prompt) : etiquetaClaude_(claude, m[1], m[2], prompt, b.cuidado);
@@ -1097,6 +1101,84 @@ function etiquetaClaude_(chave, tipo, dados, prompt, cuidado) {
   if (r.getResponseCode() >= 400) { console.error('etiqueta', r.getResponseCode(), r.getContentText().slice(0, 300)); throw new ErroDoUsuario('Não consegui ler a etiqueta agora. Preencha os campos à mão ou tente de novo.', 502); }
   const resp = JSON.parse(r.getContentText());
   return (resp.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+}
+
+/* ---- leitura gratuita: OCR do Google Drive (serviço avançado "Drive API" ativado no Apps Script) ---- */
+
+// Sobe a foto como Documento Google com OCR, pega o texto e apaga o arquivo na hora.
+function ocrDrive_(tipo, dados) {
+  const blob = Utilities.newBlob(Utilities.base64Decode(dados), tipo, 'etiqueta-ocr');
+  const nome = 'gastos-da-casa-etiqueta-' + Date.now();
+  let id;
+  try {
+    const f = Drive.Files.create
+      ? Drive.Files.create({ name: nome, mimeType: 'application/vnd.google-apps.document' }, blob, { ocrLanguage: 'pt' })
+      : Drive.Files.insert({ title: nome, mimeType: tipo }, blob, { ocr: true, ocrLanguage: 'pt' });
+    id = f.id;
+    return DocumentApp.openById(id).getBody().getText();
+  } catch (e) {
+    console.error('ocr drive', e);
+    throw new ErroDoUsuario('Não consegui ler a etiqueta agora. Preencha os campos à mão ou tente de novo.', 502);
+  } finally {
+    if (id) { try { Drive.Files.remove(id); } catch (e) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e2) {} } }
+  }
+}
+
+function etiquetaPorOcr_(s, tipo, dados) {
+  const r = interpretarEtiqueta_(ocrDrive_(tipo, dados));
+  if (!r.descricao && !r.preco) throw new ErroDoUsuario('Não entendi essa etiqueta. Chegue mais perto, evite reflexo e tente de novo, ou preencha à mão.', 422);
+  r.categoria = categorizar_(s, r.descricao || '').cat;
+  return r;
+}
+
+// Transforma o texto solto da etiqueta em { descricao, preco, preco_normal, unidade, confianca }.
+const RE_PRECO_ETQ = /(\d{1,4})\s?[,.]\s?(\d{2})(?![\d,.])/g;
+const RE_PRECO_REF = /pre[çc]o\s*(do|por|p\/|\/)|\/\s*(kg|l\b|lt|100)|por\s*(kg|quilo|litro|100\s*(g|ml))|(kg|l|lt|litro)\s*(=|:)|unit[áa]rio|equivalente/i;
+const RE_ATACADO = /a\s*partir|acima\s*de|leve\s*\d|atacado|\d+\s*(un|unid|unidades)\b|cada\s+\d/i;
+const RE_NAO_NOME = /r\$|pre[çc]o|c[óo]d|ean|oferta|promo|validade|v[áa]lid|unid|^\W*(de|por|un|kg)\W*$|\d{6,}|cnpj|www|desconto|economize|clube|cart[ãa]o|pague|leve/i;
+
+function interpretarEtiqueta_(texto) {
+  const linhas = String(texto || '').split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const cand = [];
+  linhas.forEach((l, i) => {
+    let mm; RE_PRECO_ETQ.lastIndex = 0;
+    while ((mm = RE_PRECO_ETQ.exec(l))) {
+      const v = Number(mm[1] + '.' + mm[2]);
+      if (v >= 0.2 && v < 5000) cand.push({ v, i, l, ref: RE_PRECO_REF.test(l), atac: RE_ATACADO.test(l), de: /\bde\b/i.test(l.slice(0, mm.index)), por: /\bpor\b/i.test(l.slice(0, mm.index)) });
+    }
+    // preço com centavos em fonte menor costuma vir separado: "18" numa linha e "90" na outra
+    if (/^(r\$\s*)?\d{1,3}$/i.test(l) && /^\d{2}$/.test(linhas[i + 1] || '')) cand.push({ v: Number(l.replace(/\D/g, '') + '.' + linhas[i + 1]), i, l, ref: false, atac: false, de: false, por: false });
+  });
+  let validos = cand.filter(c => !c.ref && !c.atac);
+  let unidade = 'un';
+  const pesado = linhas.some(l => /\b(kg|quilo)\b/i.test(l) && !RE_PRECO_REF.test(l)) || /hortifruti|a\s*granel|peso/i.test(linhas.join(' '));
+  if (!validos.length) { validos = cand.filter(c => !c.atac); if (validos.length && validos.every(c => /kg|quilo/i.test(c.l))) unidade = 'kg'; }
+  else if (pesado && validos.some(c => /kg|quilo/i.test(c.l))) unidade = 'kg';
+  let preco = null, normal = null;
+  const por = validos.find(c => c.por), de = validos.find(c => c.de && !c.por);
+  if (por) { preco = por.v; if (de && de.v > por.v) normal = de.v; }
+  else if (validos.length) {
+    const vals = validos.map(c => c.v);
+    preco = Math.min.apply(null, vals);
+    const maior = Math.max.apply(null, vals);
+    if (maior > preco && validos.length === 2) normal = maior;
+  }
+  const nomes = linhas.filter(l => /[a-zà-ú]{3}/i.test(l) && !RE_NAO_NOME.test(l) && (l.replace(/[^a-zà-ú]/gi, '').length / l.length) > 0.5);
+  const descricao = nomes.slice(0, 2).join(' ').replace(/\s+/g, ' ').slice(0, 100);
+  const distintos = validos.map(c => c.v).filter((v, i, a) => a.indexOf(v) === i).length;
+  return {
+    descricao: tituloEtq_(descricao),
+    preco: preco ? r2(preco) : null,
+    preco_normal: normal ? r2(normal) : null,
+    unidade,
+    confianca: !preco || !descricao ? 'baixa' : distintos > 2 ? 'baixa' : distintos === 1 || por ? 'media' : 'baixa',
+  };
+}
+
+function tituloEtq_(t) {
+  return String(t).toLowerCase().replace(/(^|\s)(\S)/g, (x, a, b) => a + b.toUpperCase())
+    .replace(/\b(\d+(?:[.,]\d+)?)\s?(G|Kg|Ml|L|Un)\b/g, (x, n, u) => n + (u === 'L' ? 'L' : u.toLowerCase()))
+    .replace(/\b(De|Da|Do|Com|Sem|E)\b(?!$)/g, x => x.toLowerCase());
 }
 
 /* ======================= importação do app antigo ======================= */

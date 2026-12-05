@@ -37,7 +37,9 @@ window.GASTOS_CONFIG = { backendUrl: "https://script.google.com/macros/s/.../exe
 5. Em **Receitas**, lance os salários marcando **"Repetir todo mês"**.
 
 ### Opcional
-- **Leitura de etiqueta por foto (Mercado):** no Apps Script, *Configurações do projeto › Propriedades do script*,
+- **Leitura de etiqueta por foto (Mercado), grátis:** no Apps Script, em **Serviços (+)**, adicione **Drive API** e
+  publique uma nova versão. O app usa o OCR do Google Drive da sua conta (sem chave, sem custo) e apaga a foto na hora.
+  Para leitura mais esperta (entende promoção e categoria), em *Configurações do projeto › Propriedades do script*
   crie `GEMINI_API_KEY` com uma chave **gratuita** do Google AI Studio (aistudio.google.com › Get API key).
   O modelo "flash" mais novo é escolhido sozinho; para fixar um, crie `GEMINI_MODEL`. Alternativa paga:
   `ANTHROPIC_API_KEY` (usada só sem a chave do Gemini). Sem chave, o Mercado funciona digitando os dados.
