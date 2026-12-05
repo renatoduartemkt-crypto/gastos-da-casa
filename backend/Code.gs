@@ -1177,7 +1177,7 @@ function interpretarEtiqueta_(texto) {
 
 function tituloEtq_(t) {
   return String(t).toLowerCase().replace(/(^|\s)(\S)/g, (x, a, b) => a + b.toUpperCase())
-    .replace(/\b(\d+(?:[.,]\d+)?)\s?(G|Kg|Ml|L|Un)\b/g, (x, n, u) => n + (u === 'L' ? 'L' : u.toLowerCase()))
+    .replace(/\b(\d+(?:[.,]\d+)?)\s?(g|kg|ml|l|un)\b/gi, (x, n, u) => n + (u.toLowerCase() === 'l' ? 'L' : u.toLowerCase()))
     .replace(/\b(De|Da|Do|Com|Sem|E)\b(?!$)/g, x => x.toLowerCase());
 }
 
